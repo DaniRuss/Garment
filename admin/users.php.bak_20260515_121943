@@ -1,0 +1,200 @@
+<?php
+include '../includes/header.php';
+require_once '../includes/auth.php';
+require_role(['admin']);
+include '../includes/sidebar.php';
+
+$errors = [];
+$success = '';
+
+$roles = [
+    'admin' => 'Admin',
+    'owner' => 'Owner',
+    'graphics_design' => 'Graphics Design',
+    'front_desk' => 'Front Desk',
+    'cut' => 'Cut',
+    'sublimation_printing' => 'Sublimation Paper Printing',
+    'heat_press' => 'Heat Press',
+    'sewing' => 'Sewing',
+];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $fullName = trim($_POST['full_name'] ?? '');
+    $username = trim($_POST['username'] ?? '');
+    $email = trim($_POST['email'] ?? '');
+    $phone = trim($_POST['phone'] ?? '');
+    $password = $_POST['password'] ?? '';
+    $confirmPassword = $_POST['confirm_password'] ?? '';
+    $role = $_POST['role'] ?? '';
+    $status = $_POST['status'] ?? 'active';
+
+    if ($fullName === '' || $username === '' || $password === '' || $role === '') {
+        $errors[] = 'Full name, username, password, and role are required.';
+    }
+
+    if (!isset($roles[$role])) {
+        $errors[] = 'Please select a valid role.';
+    }
+
+    if (!in_array($status, ['active', 'inactive'], true)) {
+        $errors[] = 'Please select a valid status.';
+    }
+
+    if (strlen($password) < 6) {
+        $errors[] = 'Password must be at least 6 characters.';
+    }
+
+    if ($password !== $confirmPassword) {
+        $errors[] = 'Password confirmation does not match.';
+    }
+
+    if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $errors[] = 'Please enter a valid email address.';
+    }
+
+    if (!$errors) {
+        $checkStmt = $conn->prepare('SELECT id FROM users WHERE username = ? LIMIT 1');
+        $checkStmt->bind_param('s', $username);
+        $checkStmt->execute();
+        if ($checkStmt->get_result()->fetch_assoc()) {
+            $errors[] = 'Username already exists.';
+        }
+    }
+
+    if (!$errors) {
+        $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+        $stmt = $conn->prepare('
+            INSERT INTO users (full_name, username, email, phone, password_hash, role, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        ');
+        $stmt->bind_param('sssssss', $fullName, $username, $email, $phone, $passwordHash, $role, $status);
+
+        if ($stmt->execute()) {
+            log_activity(
+                'Registered user',
+                'Created user ' . $username . ' with role ' . $role . '.',
+                'user',
+                $stmt->insert_id
+            );
+            $success = 'User registered successfully.';
+        } else {
+            $errors[] = 'User could not be saved: ' . $conn->error;
+        }
+    }
+}
+
+$users = [];
+$result = $conn->query('SELECT id, full_name, username, email, phone, role, status, created_at FROM users ORDER BY created_at DESC');
+if ($result) {
+    while ($row = $result->fetch_assoc()) {
+        $users[] = $row;
+    }
+}
+?>
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+  <div>
+    <h2 class="fw-bold mb-1">User Registration</h2>
+    <p class="text-muted mb-0">Admin can create staff accounts for the ERP workflow.</p>
+  </div>
+</div>
+
+<?php foreach ($errors as $error): ?>
+  <div class="alert alert-danger"><?php echo htmlspecialchars($error); ?></div>
+<?php endforeach; ?>
+
+<?php if ($success !== ''): ?>
+  <div class="alert alert-success"><?php echo htmlspecialchars($success); ?></div>
+<?php endif; ?>
+
+<div class="card mb-4">
+  <div class="card-body">
+    <h4 class="fw-bold mb-3">Register New User</h4>
+    <form method="post" class="row g-3">
+      <div class="col-md-4">
+        <label class="form-label">Full name</label>
+        <input type="text" class="form-control" name="full_name" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Username</label>
+        <input type="text" class="form-control" name="username" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Role</label>
+        <select class="form-select" name="role" required>
+          <option value="">Select role</option>
+          <?php foreach ($roles as $value => $label): ?>
+            <option value="<?php echo htmlspecialchars($value); ?>"><?php echo htmlspecialchars($label); ?></option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Email</label>
+        <input type="email" class="form-control" name="email">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Phone</label>
+        <input type="text" class="form-control" name="phone">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Status</label>
+        <select class="form-select" name="status">
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Password</label>
+        <input type="password" class="form-control" name="password" minlength="6" required>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Confirm password</label>
+        <input type="password" class="form-control" name="confirm_password" minlength="6" required>
+      </div>
+      <div class="col-12">
+        <button class="btn btn-dark btn-lg" type="submit">Register user</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    <h4 class="fw-bold mb-3">System Users</h4>
+    <div class="table-responsive">
+      <table class="table table-striped align-middle">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Full name</th>
+            <th>Username</th>
+            <th>Email</th>
+            <th>Phone</th>
+            <th>Role</th>
+            <th>Status</th>
+            <th>Created</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php foreach ($users as $userRow): ?>
+            <tr>
+              <td><?php echo (int) $userRow['id']; ?></td>
+              <td><?php echo htmlspecialchars($userRow['full_name']); ?></td>
+              <td><?php echo htmlspecialchars($userRow['username']); ?></td>
+              <td><?php echo htmlspecialchars($userRow['email'] ?: '-'); ?></td>
+              <td><?php echo htmlspecialchars($userRow['phone'] ?: '-'); ?></td>
+              <td><?php echo htmlspecialchars(str_replace('_', ' ', $userRow['role'])); ?></td>
+              <td><?php echo htmlspecialchars($userRow['status']); ?></td>
+              <td><?php echo htmlspecialchars($userRow['created_at']); ?></td>
+            </tr>
+          <?php endforeach; ?>
+          <?php if (!$users): ?>
+            <tr><td colspan="8" class="text-center text-muted py-4">No users registered yet.</td></tr>
+          <?php endif; ?>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<?php include 'includes/footer.php'; ?>

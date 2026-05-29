@@ -1,0 +1,166 @@
+<?php
+include '../includes/header.php';
+require_once '../includes/auth.php';
+require_role(['admin', 'graphics_design']);
+include_once '../includes/sidebar.php';
+
+$errors = [];
+$success = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $codeNumber = trim($_POST['code_number'] ?? '');
+    $bestFor = $_POST['best_for'] ?? '';
+    $dominatingColor = $_POST['dominating_color'] ?? '';
+    $secondaryColor = $_POST['secondary_color'] ?? '';
+    $description = trim($_POST['description'] ?? '');
+    $createdBy = current_user()['id'];
+
+    $allowedBestFor = ['coach', 'players', 'goal_keeper', 'martial_art', 'church'];
+    $allowedColors = ['blue', 'red', 'yellow', 'white', 'black', 'purple', 'green'];
+
+    if ($codeNumber === '') {
+        $errors[] = 'Code number is required.';
+    }
+    if ($codeNumber !== '') {
+        $stmt = $conn->prepare('SELECT id FROM designs WHERE code_number = ? LIMIT 1');
+        $stmt->bind_param('s', $codeNumber);
+        $stmt->execute();
+        $stmt->store_result();
+
+        if ($stmt->num_rows > 0) {
+            $errors[] = 'This code number is already registered. Please use a different code number.';
+        }
+    }
+    if (!in_array($bestFor, $allowedBestFor, true)) {
+        $errors[] = 'Please select who this design is best for.';
+    }
+    if (!in_array($dominatingColor, $allowedColors, true)) {
+        $errors[] = 'Please select a dominating color.';
+    }
+    if ($secondaryColor !== '' && !in_array($secondaryColor, $allowedColors, true)) {
+        $errors[] = 'Please select a valid second color.';
+    }
+    if (empty($_FILES['designed_image']['name'])) {
+        $errors[] = 'Designed image is required.';
+    }
+
+    if (!$errors) {
+        $ext = strtolower(pathinfo($_FILES['designed_image']['name'], PATHINFO_EXTENSION));
+        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+            $errors[] = 'Design image must be JPG, PNG, or WEBP.';
+        } elseif ($_FILES['designed_image']['error'] !== UPLOAD_ERR_OK) {
+            $errors[] = 'Design image could not be uploaded.';
+        } else {
+            $uploadDir = __DIR__ . '/../uploads/designs/';
+            if (!is_dir($uploadDir)) {
+                mkdir($uploadDir, 0777, true);
+            }
+
+            $fileName = preg_replace('/[^a-zA-Z0-9_-]/', '_', $codeNumber) . '_' . uniqid('', true) . '.' . $ext;
+            $target = $uploadDir . $fileName;
+
+            if (move_uploaded_file($_FILES['designed_image']['tmp_name'], $target)) {
+                $imagePath = '../uploads/designs/' . $fileName;
+                $stmt = $conn->prepare('
+                    INSERT INTO designs (code_number, best_for, dominating_color, secondary_color, image_path, description, created_by)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                ');
+                $secondaryColor = $secondaryColor === '' ? null : $secondaryColor;
+                $stmt->bind_param('ssssssi', $codeNumber, $bestFor, $dominatingColor, $secondaryColor, $imagePath, $description, $createdBy);
+
+                if ($stmt->execute()) {
+                    log_activity(
+                        'Uploaded design',
+                        'Design code ' . $codeNumber . ' uploaded.',
+                        'design',
+                        $stmt->insert_id
+                    );
+                    $success = 'Design uploaded successfully.';
+                } else {
+                    if ($conn->errno === 1062) {
+                        $errors[] = 'This code number is already registered. Please use a different code number.';
+                    } else {
+                        $errors[] = 'Design could not be saved: ' . $conn->error;
+                    }
+                    if (is_file($target)) {
+                        unlink($target);
+                    }
+                }
+            } else {
+                $errors[] = 'Design image could not be moved into uploads.';
+            }
+        }
+    }
+}
+?>
+
+<div class="container">
+  <div class="py-3 text-center">
+    <img class="d-block mx-auto mb-4 system-logo" src="../assets/img/kenan-logo.jpg" alt="Kenan logo">
+    <h2>Upload Graphics Design</h2>
+  </div>
+
+  <?php foreach ($errors as $error): ?>
+    <div class="alert alert-danger"><?php echo htmlspecialchars($error); ?></div>
+  <?php endforeach; ?>
+
+  <?php if ($success !== ''): ?>
+    <div class="alert alert-success"><?php echo htmlspecialchars($success); ?></div>
+  <?php endif; ?>
+
+  <form method="post" enctype="multipart/form-data" class="row g-3">
+    <div class="col-md-4">
+      <label class="form-label">Code number</label>
+      <input type="text" class="form-control" name="code_number" required>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label">Best for</label>
+      <select class="form-select" name="best_for" required>
+        <option value="coach">Coach</option>
+        <option value="players">Players</option>
+        <option value="goal_keeper">Goal keeper</option>
+        <option value="martial_art">Martial Art</option>
+        <option value="church">Church</option>
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label">Dominating color</label>
+      <select class="form-select" name="dominating_color" required>
+        <option value="blue">Blue</option>
+        <option value="red">Red</option>
+        <option value="yellow">Yellow</option>
+        <option value="white">White</option>
+        <option value="black">Black</option>
+        <option value="purple">Purple</option>
+        <option value="green">Green</option>
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label">Second color</label>
+      <select class="form-select" name="secondary_color">
+        <option value="">No second color</option>
+        <option value="blue">Blue</option>
+        <option value="red">Red</option>
+        <option value="yellow">Yellow</option>
+        <option value="white">White</option>
+        <option value="black">Black</option>
+        <option value="purple">Purple</option>
+        <option value="green">Green</option>
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label">Designed image</label>
+      <input class="form-control" type="file" name="designed_image" accept="image/*" required>
+    </div>
+    <div class="col-md-8">
+      <label class="form-label">Description</label>
+      <textarea class="form-control" name="description" rows="3"></textarea>
+    </div>
+    <div class="col-12">
+      <button class="btn btn-dark btn-lg" type="submit">Upload design</button>
+      <a class="btn btn-outline-secondary btn-lg" href="gallery.php">View gallery</a>
+    </div>
+  </form>
+</div>
+
+<?php include 'includes/footer.php'; ?>

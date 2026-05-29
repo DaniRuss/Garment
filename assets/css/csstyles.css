@@ -1,0 +1,21 @@
+	
+ input[type="file"] {
+    display: none;
+}
+.custom-file-upload {
+    border: 1px solid #ccc;
+    display: inline-block;
+    padding: 6px 12px;
+    cursor: pointer;
+}
+
+@media (max-width: 767.98px) {
+    .custom-file-upload {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        width: 100%;
+        text-align: center;
+    }
+}
