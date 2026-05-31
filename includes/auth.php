@@ -62,7 +62,7 @@ function can_access($feature)
 
     $permissions = [
         'dashboard' => ['admin', 'owner', 'front_desk', 'graphics_design', 'cut', 'sublimation_printing', 'heat_press', 'sewing'],
-        'orders' => ['admin', 'owner', 'front_desk', 'graphics_design'],
+        'orders' => ['admin', 'owner', 'front_desk', 'graphics_design', 'heat_press'],
         'new_order' => ['admin', 'front_desk'],
         'cut_queue' => ['admin', 'owner', 'cut'],
         'print_queue' => ['admin', 'owner', 'sublimation_printing'],

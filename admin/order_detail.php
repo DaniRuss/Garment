@@ -89,16 +89,12 @@ $workflowAccess = $accessStmt->get_result()->fetch_assoc() ?: ['total_items' => 
 $workflowTotalItems = (int) ($workflowAccess['total_items'] ?? 0);
 $workflowPrintedItems = (int) ($workflowAccess['printed_items'] ?? 0);
 $workflowHeatDoneItems = (int) ($workflowAccess['heat_done_items'] ?? 0);
+$heatPressWorkflowReady = in_array($order['status'], ['cut', 'done', 'payed', 'shipped'], true)
+    && $workflowTotalItems > 0
+    && ($workflowPrintedItems >= $workflowTotalItems || $workflowHeatDoneItems > 0);
 $canViewCustomerPhones = has_role(['admin', 'owner', 'front_desk', 'graphics_design']);
 $remarksEnabled = remarks_enabled();
 $canUpdateWorkflow = $order['status'] !== 'shipped';
-
-if (has_role('heat_press') && (!in_array($order['status'], ['cut', 'done', 'payed', 'shipped'], true) || $workflowTotalItems < 1 || ($workflowPrintedItems < $workflowTotalItems && $workflowHeatDoneItems < 1))) {
-    http_response_code(403);
-    echo '<div class="alert alert-danger">This order is not ready for heat press.</div>';
-    include 'includes/footer.php';
-    exit;
-}
 
 if (has_role('sewing') && ($workflowTotalItems < 1 || $workflowHeatDoneItems < 1)) {
     http_response_code(403);
@@ -227,6 +223,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         $errors[] = 'Only admin or heat press user can update heat press status.';
     } elseif (!$canUpdateWorkflow) {
         $errors[] = 'Shipped orders cannot be updated.';
+    } elseif (has_role('heat_press') && !$heatPressWorkflowReady) {
+        $errors[] = 'This order is not ready for heat press.';
     } else {
         $heatRemarks = $remarksEnabled ? ($_POST['heat_press_remark'] ?? []) : [];
         $heatStmt = $conn->prepare('
@@ -953,7 +951,7 @@ function item_sort_link($label, $sortKey)
               <?php if (has_role(['admin', 'sublimation_printing'])): ?>
                 <button class="btn btn-dark" type="submit" name="action" value="mark_printed">Printed</button>
               <?php endif; ?>
-              <?php if (has_role(['admin', 'heat_press'])): ?>
+              <?php if (has_role('admin') || (has_role('heat_press') && $heatPressWorkflowReady)): ?>
                 <button class="btn btn-dark" type="submit" name="action" value="mark_heat_done">Heat Press Done</button>
               <?php endif; ?>
               <?php if (has_role(['admin', 'sewing'])): ?>

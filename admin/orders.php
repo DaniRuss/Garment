@@ -2,7 +2,7 @@
 require_once __DIR__ . '/../includes/auth.php';
 
 // Page-specific require_role(...) should remain below if the page already has it.
-require_role(['admin', 'owner', 'front_desk', 'graphics_design']);
+require_role(['admin', 'owner', 'front_desk', 'graphics_design', 'heat_press']);
 
 
 
